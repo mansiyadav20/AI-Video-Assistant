@@ -109,6 +109,29 @@ def process_input(source: str) -> list:
     return audio_chunks 
                               
 
+def test_youtube_download(url):
+
+    opts = {
+        "format": "bestaudio/best",
+        "quiet": False,
+        "verbose": True,
+        "noplaylist": True,
+        "sleep_requests": 2,
+        "retries": 2,
+    }
+
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+            print("Title:", info.get("title"))
+            print("Formats available:", len(info.get("formats", [])))
+
+            ydl.download([url])
+
+    except Exception as e:
+        print("ERROR:", repr(e))
+
 
 
 

@@ -60,3 +60,6 @@ if __name__ == "__main__":
         answer = ask_question(rag_chain, question)
         print(f"\n🤖 Assistant: {answer}\n")
 
+from utils.audio_processor import test_youtube_download
+
+test_youtube_download("https://www.youtube.com/watch?v=203-Zj0FQG4")
