@@ -6,38 +6,64 @@ DOWNLOAD_DIR="downloads"
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 
+
 def download_youtube_audio(url: str) -> str:
-    output_path = os.path.join(DOWNLOAD_DIR, "%(id)s.%(ext)s")
+
+    output_path = os.path.join(
+        DOWNLOAD_DIR,
+        "%(title)s.%(ext)s"
+    )
 
     ydl_opts = {
         "format": "bestaudio/best",
         "outtmpl": output_path,
+        "noplaylist": True,
+
+        # YouTube extraction settings
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android"]
+            }
+        },
+
+        # Download retry settings
+        "retries": 5,
+        "fragment_retries": 5,
+        "file_access_retries": 3,
+
+        # FFmpeg post-processing
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
-                "preferredcodec": "wav",
+                "preferredcodec": "mp3",
+                "preferredquality": "192",
             }
         ],
-        "quiet": True,
-        "noplaylist": True,
-        "retries": 3,
-        "extractor_retries": 3,
-        "socket_timeout": 30,
-        "forceipv4": True,
+
+        "quiet": False,
+        "no_warnings": False,
+        "verbose": True,
     }
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
 
-        filename = ydl.prepare_filename(info)
-        filename = os.path.splitext(filename)[0] + ".wav"
+            info = ydl.extract_info(url, download=True)
 
-    if not os.path.exists(filename):
-        raise FileNotFoundError(f"Downloaded WAV not found: {filename}")
+            downloaded_file = ydl.prepare_filename(info)
 
-    return filename
+            audio_file = os.path.splitext(downloaded_file)[0] + ".mp3"
 
+            if not os.path.exists(audio_file):
+                raise FileNotFoundError(
+                    "Downloaded audio file not found."
+                )
 
+            return audio_file
+
+    except Exception as e:
+        print(f"YouTube download failed: {e}")
+        raise
 
 
 
