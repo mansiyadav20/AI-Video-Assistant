@@ -30,4 +30,18 @@ Thumbs.db
 # Vector database (if generated locally)
 chroma-db/
 # Downloaded audio files
+
+
+# Downloaded audio files
 downloads/
+*.wav
+*.mp3
+
+# Vector databases
+vector_db/
+chroma-db/
+chroma_db/
+
+# Generated temporary files
+temp/
+*.tmp

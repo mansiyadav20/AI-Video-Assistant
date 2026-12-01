@@ -7,7 +7,7 @@ from pydub import AudioSegment
 # We slice each chunk into 25s pieces (with a 5s safety margin) before sending.
 SARVAM_PIECE_SECONDS = 25
 
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 
 #sarvam model
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY")
@@ -24,7 +24,8 @@ def load_model():
 
     if _model is None: 
         print(f"Loading Whisper model: {WHISPER_MODEL} ...")
-        _model = whisper.load_model(WHISPER_MODEL) 
+        _model = whisper.load_model(WHISPER_MODEL)
+        device="cpu" 
         print("Whisper model loaded.")
     return _model 
 
@@ -33,8 +34,8 @@ def transcribe_chunk_whisper(chunk_path: str) -> str:
 
     model = load_model()  
 
-    result = model.transcribe(chunk_path, task="transcribe")  
-    return result["text"]  
+    result = model.transcribe(chunk_path, task="transcribe",language="en",fp16=False,beam_size=1,verbose=False)  
+    return result["text"].strip()  
 
 
 def _send_to_sarvam(piece_path: str) -> str:

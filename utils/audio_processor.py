@@ -64,9 +64,9 @@ def process_input(source: str) -> list:
         wav_path = convert_to_wav(source)
 
     print("Chunking audio...")
-    chunks = chunks(wav_path)
-    print(f"Audio ready — {len(chunks)} chunk(s) created.")
-    return chunks
+    audio_chunks = chunks(wav_path)
+    print(f"Audio ready — {len(audio_chunks)} chunk(s) created.")
+    return audio_chunks 
                               
 
 

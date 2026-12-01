@@ -18,7 +18,7 @@ def spilt_chunks(transcript:str)->list:
         chunk_size=3000,
         chunk_overlap=200
     )
-    return splitter.split_test(transcript)
+    return splitter.split_text(transcript)
 
 def summarizer(transcript:str)->str:
     llm=get_llm()
@@ -32,7 +32,7 @@ def summarizer(transcript:str)->str:
     chain=prompt |  llm | StrOutputParser()
 
     chunks=spilt_chunks(transcript)
-    chunk_summary= chain.invoke({"text":chunk} for chunk in chunks)
+    chunk_summary= [chain.invoke({"text":chunk}) for chunk in chunks]
 
      #to combine all the summary of each chunk 
     combined_chunk="\n\n".join(chunk_summary)
@@ -52,7 +52,7 @@ def summarizer(transcript:str)->str:
         RunnablePassthrough() | RunnableLambda(lambda x:{"text":x}) | combined_prompt | llm | StrOutputParser()
     )
 
-    final_chain.invoke(combined_chunk)
+    return final_chain.invoke(combined_chunk)
 
 def generate_title(transcript:str)->str:
     llm=get_llm()
