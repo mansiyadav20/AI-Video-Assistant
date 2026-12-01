@@ -19,13 +19,6 @@ def download_youtube_audio(url: str) -> str:
         "outtmpl": output_path,
         "noplaylist": True,
 
-        # YouTube extraction settings
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["android"]
-            }
-        },
-
         # Download retry settings
         "retries": 5,
         "fragment_retries": 5,

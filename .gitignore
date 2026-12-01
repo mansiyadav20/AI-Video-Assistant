@@ -32,10 +32,11 @@ chroma-db/
 # Downloaded audio files
 
 
-# Downloaded audio files
-downloads/
-*.wav
+#downloads/
+*.mp4
+*.webm
 *.mp3
+*.wav
 
 # Vector databases
 vector_db/
