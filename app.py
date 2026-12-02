@@ -16,6 +16,10 @@ from dotenv import load_dotenv
 
 load_dotenv()  # must run before the core imports (transcriber reads SARVAM_API_KEY at import)
 
+# Load RapidAPI key from Streamlit Cloud Secrets
+if "RAPIDAPI_KEY" in st.secrets:
+    os.environ["RAPIDAPI_KEY"] = st.secrets["RAPIDAPI_KEY"]
+
 from utils.audio_processor import process_input
 from core.transcriber import transcribe_chunk
 from core.summarize import summarizer, generate_title
