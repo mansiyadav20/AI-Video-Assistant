@@ -10,15 +10,8 @@ import tempfile
 import time
 import uuid
 from datetime import datetime
-import shutil
-import yt_dlp
 import streamlit as st
 
-st.write("yt-dlp:", yt_dlp.version.__version__)
-st.write("FFmpeg:", shutil.which("ffmpeg"))
-st.write("Deno:", shutil.which("deno"))
-
-import streamlit as st
 from dotenv import load_dotenv
 
 load_dotenv()  # must run before the core imports (transcriber reads SARVAM_API_KEY at import)

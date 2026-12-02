@@ -1,130 +1,277 @@
-import yt_dlp
+
 import os
+import time
+import requests
+
+from dotenv import load_dotenv
 from pydub import AudioSegment
 
-DOWNLOAD_DIR="downloads"
+
+load_dotenv()
+
+DOWNLOAD_DIR = "downloads"
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
+RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY")
 
+API_HOST = (
+    "youtube-to-mp3-m4a-audio-downloader.p.rapidapi.com"
+)
+
+API_HEADERS = {
+    "x-rapidapi-host": API_HOST,
+    "x-rapidapi-key": RAPIDAPI_KEY
+}
+
+
+# ==========================================
+# YOUTUBE AUDIO DOWNLOAD USING RAPIDAPI
+# ==========================================
 
 def download_youtube_audio(url: str) -> str:
 
-    output_path = os.path.join(
-        DOWNLOAD_DIR,
-        "%(title)s.%(ext)s"
+    if not RAPIDAPI_KEY:
+        raise ValueError(
+            "RAPIDAPI_KEY missing. Add it to your .env file."
+        )
+
+    print("Starting YouTube audio extraction...")
+
+    # STEP 1: Start audio conversion
+    response = requests.get(
+        f"https://{API_HOST}/audio",
+        headers=API_HEADERS,
+        params={
+            "url": url,
+            "format": "mp3",
+            "bitrate": "128"
+        },
+        timeout=60
     )
 
-    ydl_opts = {
-        "format": "bestaudio/best",
-        "outtmpl": output_path,
-        "noplaylist": True,
+    response.raise_for_status()
 
-        # Download retry settings
-        "retries": 5,
-        "fragment_retries": 5,
-        "file_access_retries": 3,
+    result = response.json()
 
-        # FFmpeg post-processing
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }
-        ],
+    # STEP 2: Wait for audio extraction to finish
+    attempts = 0
+    max_attempts = 180
 
-        "quiet": False,
-        "no_warnings": False,
-        "verbose": True,
-    }
+    while result.get("status") == "processing":
 
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        job_id = result.get("jobId")
 
-            info = ydl.extract_info(url, download=True)
+        if not job_id:
+            raise RuntimeError(
+                "API did not return a jobId."
+            )
 
-            downloaded_file = ydl.prepare_filename(info)
+        retry_after = result.get("retryAfter", 5)
 
-            audio_file = os.path.splitext(downloaded_file)[0] + ".mp3"
+        print(
+            f"Audio processing... "
+            f"checking again in {retry_after} seconds"
+        )
 
-            if not os.path.exists(audio_file):
-                raise FileNotFoundError(
-                    "Downloaded audio file not found."
-                )
+        time.sleep(retry_after)
 
-            return audio_file
+        response = requests.get(
+            f"https://{API_HOST}/audio/result",
+            headers=API_HEADERS,
+            params={
+                "id": job_id
+            },
+            timeout=60
+        )
 
-    except Exception as e:
-        print(f"YouTube download failed: {e}")
-        raise
+        response.raise_for_status()
+
+        result = response.json()
+
+        attempts += 1
+
+        if attempts >= max_attempts:
+            raise TimeoutError(
+                "Audio extraction took too long."
+            )
+
+    # STEP 3: Check API result
+    if result.get("status") != "ok":
+
+        raise RuntimeError(
+            f"YouTube API failed: "
+            f"{result.get('code')} - "
+            f"{result.get('error')}"
+        )
+
+    # STEP 4: Get direct audio download URL
+    audio_url = result.get("downloadUrl")
+
+    if not audio_url:
+        raise RuntimeError(
+            "API did not return downloadUrl."
+        )
+
+    video_id = result.get(
+        "videoId",
+        "youtube_audio"
+    )
+
+    audio_path = os.path.join(
+        DOWNLOAD_DIR,
+        f"{video_id}.mp3"
+    )
+
+    # STEP 5: Download MP3 from the direct URL
+    print("Downloading extracted MP3...")
+
+    with requests.get(
+        audio_url,
+        stream=True,
+        timeout=120
+    ) as audio_response:
+
+        audio_response.raise_for_status()
+
+        with open(audio_path, "wb") as audio_file:
+
+            for chunk in audio_response.iter_content(
+                chunk_size=1024 * 1024
+            ):
+                if chunk:
+                    audio_file.write(chunk)
+
+    print("Audio downloaded:", audio_path)
+
+    return audio_path
 
 
-
-#8d to mono , in 16khz which is sutiable for whisper , file to wave format
+# ==========================================
+# CONVERT AUDIO TO WAV
+# MONO + 16 KHZ FOR WHISPER
+# ==========================================
 
 def convert_to_wav(input_path: str) -> str:
-    """Convert any audio/video file to WAV format using pydub."""
-    output_path = os.path.splitext(input_path)[0] + "_converted.wav" #split into name of the file and wav then add converted.wav
-    audio = AudioSegment.from_file(input_path)  #identifies the type of ffile format mp4,mp3
-    audio = audio.set_channels(1).set_frame_rate(16000) #16khz and monoaudio 
-    audio.export(output_path, format="wav")
+
+    output_path = (
+        os.path.splitext(input_path)[0]
+        + "_converted.wav"
+    )
+
+    audio = AudioSegment.from_file(input_path)
+
+    audio = (
+        audio
+        .set_channels(1)
+        .set_frame_rate(16000)
+    )
+
+    audio.export(
+        output_path,
+        format="wav"
+    )
+
+    print("Converted to WAV:", output_path)
+
     return output_path
 
 
+# ==========================================
+# AUDIO CHUNKING
+# ==========================================
 
-#chunking of audio (so that whisper can transcribe large video or audio )
-#it divides based on minutes and all the chunks will be saved in dwnloads as a list
-def chunks(wav_path:str,chunk_minutes:int= 10)->list: 
-    audio=AudioSegment.from_wav(wav_path)
-    chunk_milisec=chunk_minutes * 60 * 1000  #convert minutes into milliseconds
+def chunks(
+    wav_path: str,
+    chunk_minutes: int = 10
+) -> list:
 
-    chunks=[]
-    for i ,start in enumerate(range(0,len(audio),chunk_milisec)):
-        chunk=audio[start : start + chunk_milisec] #break the audi into 10 min 
-        chunk_path=f"{wav_path}_chunk_{i}.wav"
-        chunk.export(chunk_path,format="wav")
-        chunks.append(chunk_path)
+    audio = AudioSegment.from_wav(wav_path)
+
+    chunk_milisec = (
+        chunk_minutes * 60 * 1000
+    )
+
+    audio_chunks = []
+
+    for i, start in enumerate(
+        range(0, len(audio), chunk_milisec)
+    ):
+
+        chunk = audio[
+            start:start + chunk_milisec
+        ]
+
+        chunk_path = (
+            f"{wav_path}_chunk_{i}.wav"
+        )
+
+        chunk.export(
+            chunk_path,
+            format="wav"
+        )
+
+        audio_chunks.append(chunk_path)
+
+    return audio_chunks
 
 
-    return chunks
+# ==========================================
+# PROCESS INPUT
+# YOUTUBE URL OR LOCAL AUDIO FILE
+# ==========================================
 
 def process_input(source: str) -> list:
-    if source.startswith("http://") or source.startswith("https://"):
-        print("Detected YouTube URL. Downloading audio...")
-        wav_path = download_youtube_audio(source)
+
+    if (
+        source.startswith("http://")
+        or source.startswith("https://")
+    ):
+
+        print(
+            "Detected YouTube URL. "
+            "Extracting audio using API..."
+        )
+
+        # Download MP3 using RapidAPI
+        mp3_path = download_youtube_audio(source)
+
+        # Convert MP3 to WAV before chunking
+        wav_path = convert_to_wav(mp3_path)
+
     else:
-        print("Detected local file. Converting to WAV...")
+
+        print(
+            "Detected local file. "
+            "Converting to WAV..."
+        )
+
         wav_path = convert_to_wav(source)
 
     print("Chunking audio...")
+
     audio_chunks = chunks(wav_path)
-    print(f"Audio ready — {len(audio_chunks)} chunk(s) created.")
-    return audio_chunks 
-                              
 
-def test_youtube_download(url):
+    print(
+        f"Audio ready — "
+        f"{len(audio_chunks)} chunk(s) created."
+    )
 
-    opts = {
-        "format": "bestaudio/best",
-        "quiet": False,
-        "verbose": True,
-        "noplaylist": True,
-        "sleep_requests": 2,
-        "retries": 2,
-    }
+    return audio_chunks
+
+
+# ==========================================
+# TEST YOUTUBE API
+# ==========================================
+
+def test_youtube_download(url: str):
 
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
 
-            print("Title:", info.get("title"))
-            print("Formats available:", len(info.get("formats", [])))
+        audio_file = download_youtube_audio(url)
 
-            ydl.download([url])
+        print("SUCCESS!")
+        print("Downloaded file:", audio_file)
 
     except Exception as e:
+
         print("ERROR:", repr(e))
-
-
-
-
